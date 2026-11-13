@@ -19,7 +19,7 @@
     "path": "dist/chonk.js",
     "import": "{ corgi }",
     "gzip": true,
-    "limit": "2925 B"
+    "limit": "2964 B"
   },
   { "name": "/retry", "path": "dist/retry.js", "import": "{ withRetry }", "gzip": true, "limit": "937 B" },
   {
@@ -27,7 +27,7 @@
     "path": "dist/abort-previous.js",
     "import": "{ abortPrevious }",
     "gzip": true,
-    "limit": "297 B"
+    "limit": "310 B"
   },
   { "name": "/swr", "path": "dist/swr.js", "import": "{ swr }", "gzip": true, "limit": "575 B" },
   { "name": "/timeout", "path": "dist/timeout.js", "import": "{ withTimeout }", "gzip": true, "limit": "326 B" },

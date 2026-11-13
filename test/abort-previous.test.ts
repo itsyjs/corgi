@@ -67,6 +67,101 @@ suite('abortPrevious', () => {
     assert.equal(http.calls.filter((c) => c.pathname === '/a').length, attempts);
   });
 
+  suite('abort()', () => {
+    test('cancels the call in flight without starting another', async () => {
+      const http = mockFetch();
+      const previous = abortPrevious();
+      const api = corgi.create({ plugins: [previous], fetch: http.fetch });
+      http.get('/a', { hang: true });
+
+      const pending = assert.rejects(api.get('/a'), (err: unknown) => isAbortError(err));
+      previous.abort();
+
+      await pending;
+      assert.equal(http.calls.length, 1);
+    });
+
+    test('rejects the call with the reason it was given', async () => {
+      const http = mockFetch();
+      const previous = abortPrevious();
+      const api = corgi.create({ plugins: [previous], fetch: http.fetch });
+      http.get('/a', { hang: true });
+      const reason = new Error('the user moved on');
+
+      const pending = assert.rejects(api.get('/a'), (err: unknown) => err === reason);
+      previous.abort(reason);
+
+      await pending;
+    });
+
+    test('leaves the next call alone', async () => {
+      const http = mockFetch();
+      const previous = abortPrevious();
+      const api = corgi.create({ plugins: [previous], fetch: http.fetch });
+      http.get('/a', { hang: true });
+      http.get('/b', { json: { ok: true } });
+
+      const first = assert.rejects(api.get('/a'), (err: unknown) => isAbortError(err));
+      previous.abort();
+      await first;
+
+      assert.deepEqual(await api.get('/b'), { ok: true });
+    });
+
+    test('does nothing with no call yet, or after a call has finished', async () => {
+      const http = mockFetch();
+      const previous = abortPrevious();
+      const api = corgi.create({ plugins: [previous], fetch: http.fetch });
+      http.get('/a', { json: { n: 1 } });
+
+      previous.abort();
+      const result = await api.get('/a');
+      previous.abort();
+
+      assert.deepEqual(result, { n: 1 });
+      assert.deepEqual(await api.get('/a'), { n: 1 });
+    });
+
+    test('stops the retries the call still had queued', async () => {
+      const http = mockFetch();
+      http.get('/a', [{ status: 503 }, { status: 503 }, { json: { late: true } }]);
+      const previous = abortPrevious();
+      const api = corgi.create({
+        plugins: [previous, withRetry({ retries: 5, backoff: 30, maxDelay: 60 })],
+        fetch: http.fetch,
+      });
+
+      const first = assert.rejects(api.get('/a'), (err: unknown) => isAbortError(err));
+      await new Promise((resolve) => setTimeout(resolve, 10)); // attempt 1 fails, a retry is queued
+      previous.abort(); // mid-backoff
+      await first;
+
+      const attempts = http.calls.length;
+      await new Promise((resolve) => setTimeout(resolve, 150)); // the queued retries' window
+      assert.equal(http.calls.length, attempts);
+    });
+
+    test('in several clients, aborts the newest call among them', async () => {
+      const http = mockFetch();
+      const previous = abortPrevious();
+      const api = corgi.create({ plugins: [previous], fetch: http.fetch });
+      const child = api.extend({ headers: { 'x-child': '1' } }); // a separate stream, same plugin
+      http.get('/a', { hang: true });
+      http.get('/b', { hang: true });
+
+      let parentSettled = false;
+      const parent = api.get('/a').finally(() => (parentSettled = true));
+      const newest = assert.rejects(child.get('/b'), (err: unknown) => isAbortError(err));
+      previous.abort();
+
+      await newest;
+      await new Promise((resolve) => setTimeout(resolve));
+      assert.equal(parentSettled, false);
+      http.reset(); // lets the parent's call go
+      await assert.rejects(parent, (err: unknown) => isAbortError(err));
+    });
+  });
+
   test('a supersede beats a pending timeout deadline', async () => {
     const http = mockFetch();
     http.get('/a', { hang: true });

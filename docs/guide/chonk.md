@@ -42,6 +42,10 @@ won't touch anything `api` has in flight. That's usually what you want — one c
 
 Same for `swr`: an extended client starts with its own empty cache — entries are never shared
 with, or inherited from, the parent.
+
+To cancel without a newer call, you need the plugin itself: pass
+`plugins: [previous]`, where `previous = abortPrevious()`, instead of `abortPrevious: true`, and call
+`previous.abort()`.
 :::
 
 <small class="read-more">[Read more: abortPrevious →](/plugins/abort-previous)</small>

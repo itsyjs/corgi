@@ -11,6 +11,26 @@
 import type { Fetcher, Plugin } from './core.ts';
 import { ORDER, order } from './core.ts';
 
+/** The `abortPrevious()` plugin, which can also cancel without a newer call. */
+export interface AbortPrevious extends Plugin {
+  /**
+   * Abort the newest call made through this plugin, as a newer call would, but
+   * without starting one: for when the user moves on (clears the search box,
+   * presses Escape). The call rejects with `reason`, by default an `AbortError`
+   * that `isAbortError` recognises. Like a supersede, it cuts a body still
+   * downloading and any retries still queued; a call that has finished is
+   * unaffected, and with nothing in flight it does nothing.
+   *
+   *   const previous = abortPrevious()
+   *   const search = corgi.create({ plugins: [previous] })
+   *   input.addEventListener('keydown', (e) => e.key === 'Escape' && previous.abort())
+   *
+   * One plugin in one client is one stream. Put into several clients (an
+   * `extend`ed child is a separate stream), it aborts the newest call among them.
+   */
+  abort(reason?: unknown): void;
+}
+
 /**
  * Abort the previous in-flight request whenever a new one starts.
  *
@@ -32,18 +52,25 @@ import { ORDER, order } from './core.ts';
  *     throw err
  *   }
  *
+ * To cancel without starting a newer call, keep the plugin and call its
+ * `abort()` (see {@link AbortPrevious}).
+ *
  * Stateful: the current request lives in a closure built when the pipeline is
  * composed, so keep it at the client level (one instance == one logical stream,
  * e.g. one search box). On a server, build the client per request — sharing one
  * at module scope lets unrelated requests cancel each other.
  */
-export function abortPrevious(): Plugin {
-  return order(ORDER.cancel, (next: Fetcher): Fetcher => {
+export function abortPrevious(): AbortPrevious {
+  // The newest call through this plugin, in whichever client, for abort(). One
+  // reference rather than one per client, so a plugin shared by many clients holds no more.
+  let newest: ((reason?: unknown) => void) | undefined;
+
+  const plugin = order(ORDER.cancel, (next: Fetcher): Fetcher => {
     // Tears down the latest call. Kept past its response, so a supersede also cuts its body.
-    let stop: (() => void) | undefined;
+    let stop: ((reason?: unknown) => void) | undefined;
 
     return (url, init = {}) => {
-      stop?.();
+      stop?.(new DOMException('Superseded by a newer request', 'AbortError'));
 
       // Fresh controller per call — never reuse one (that was @itsy/abortable's bug).
       const controller = new AbortController();
@@ -56,11 +83,14 @@ export function abortPrevious(): Plugin {
       const onAbort = () => controller.abort(callerSignal!.reason);
       callerSignal?.addEventListener('abort', onAbort, { once: true });
 
-      stop = () => {
+      // An undefined reason gets the platform's own AbortError, as with AbortController.abort()
+      stop = newest = (reason) => {
         callerSignal?.removeEventListener('abort', onAbort);
-        controller.abort(new DOMException('Superseded by a newer request', 'AbortError'));
+        controller.abort(reason);
       };
       return next(url, { ...init, signal: controller.signal });
     };
   });
+
+  return Object.assign(plugin, { abort: (reason?: unknown) => newest?.(reason) });
 }

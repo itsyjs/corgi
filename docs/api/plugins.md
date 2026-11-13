@@ -45,11 +45,16 @@ config they can't touch. Full behaviour: [retry](/plugins/retry).
 
 ```ts
 // @itsy/corgi/abort-previous
-function abortPrevious(): Plugin;
+function abortPrevious(): AbortPrevious;
+
+interface AbortPrevious extends Plugin {
+  abort(reason?: unknown): void;
+}
 ```
 
 Aborts the previous in-flight request when a new one starts. Tagged `ORDER.cancel`
-(outermost). **Stateful** — keep it at the client level. Full behaviour:
+(outermost). **Stateful** — keep it at the client level. `abort()` cancels the newest call
+without starting one, rejecting it with `reason` (an `AbortError` by default). Full behaviour:
 [abort-previous](/plugins/abort-previous).
 
 ## `swr`

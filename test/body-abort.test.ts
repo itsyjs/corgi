@@ -86,6 +86,18 @@ suite('aborts reach a body still downloading', () => {
     });
   }
 
+  test('abortPrevious: abort() cuts a body still downloading', async () => {
+    const http = mockFetch();
+    const previous = abortPrevious();
+    const api = corgi.create({ fetch: http.fetch, plugins: [previous] });
+    http.get('/x', slowBody({ ok: true }, 200));
+
+    const pending = assert.rejects(api.get('/x'), (err: unknown) => isAbortError(err));
+    await headersIn();
+    previous.abort();
+    await pending;
+  });
+
   test('abortPrevious: a held raw() body is cut once the next call starts', async () => {
     const http = mockFetch();
     const api = corgi.create({ fetch: http.fetch, plugins: [abortPrevious()] });

@@ -13,7 +13,7 @@ for exact types. This file is the task-oriented map.
 | `@itsy/corgi/retry`          | `withRetry`, type `RetryOptions`                                                                                                                                                                                                                                                                                      |
 | `@itsy/corgi/timeout`        | `withTimeout` (hand-rolled, 2022-safe)                                                                                                                                                                                                                                                                                |
 | `@itsy/corgi/timeout-modern` | `withTimeout` (builtin-based, smaller, Baseline-2024)                                                                                                                                                                                                                                                                 |
-| `@itsy/corgi/abort-previous` | `abortPrevious`                                                                                                                                                                                                                                                                                                       |
+| `@itsy/corgi/abort-previous` | `abortPrevious`, type `AbortPrevious` (`.abort(reason?)` cancels without a newer call)                                                                                                                                                                                                                                |
 | `@itsy/corgi/swr`            | `swr`, type `SwrOptions` — stale-while-revalidate cache + in-flight request dedupe (GETs, keyed by url)                                                                                                                                                                                                               |
 | `@itsy/corgi/schema`         | `schema`, `parseWith`, `ValidationError`, `isValidationError`, type `StandardSchemaV1`                                                                                                                                                                                                                                |
 | `@itsy/corgi/chonk`          | `corgi` with `retry`/`timeout`/`abortPrevious`/`swr` as options on `create` AND `extend`; re-exports everything above (incl. `withTimeoutModern`)                                                                                                                                                                     |
@@ -59,7 +59,9 @@ Return-type priority: `transform` > `responseType` > `<T>` (defaults `unknown`).
 7. **`abortPrevious` is stateful** — one client instance per logical stream; on servers build the
    client per request, never module-scope it. The slot is per client, so an `extend`ed child is a
    SEPARATE stream — it won't supersede its parent's requests. A supersede also cuts a body still
-   downloading: read a `.raw()` Response before the next call.
+   downloading: read a `.raw()` Response before the next call. To cancel WITHOUT a newer call
+   (cleared input, Escape), keep the plugin and call `previous.abort()` — don't add your own
+   `AbortController` alongside it. In several clients it aborts the newest call among them.
 8. **`swr` is stateful and keyed by url alone** — the cache's scope is the client. Per-user
    responses on a server need per-request (or per-user) clients, or user A's data is served to
    user B. A promise settles once: the stale-window caller gets the OLD copy by design.
@@ -87,15 +89,17 @@ await api.get('/report', { signal: AbortSignal.timeout(20_000) }); // + total bu
 import { corgi, isAbortError } from '@itsy/corgi';
 import { abortPrevious } from '@itsy/corgi/abort-previous';
 
-const search = corgi.create({ baseURL, plugins: [abortPrevious()] });
+const previous = abortPrevious();
+const search = corgi.create({ baseURL, plugins: [previous] });
 async function run(q: string) {
   try {
     return await search.get<Hit[]>('/search', { query: { q } });
   } catch (e) {
     if (isAbortError(e)) return;
     throw e;
-  } // superseded -> expected
+  } // superseded or cancelled -> expected
 }
+const cancel = () => previous.abort(); // the user cleared the box: no newer call to supersede
 ```
 
 ### Auth token + refresh-on-401 (custom plugin)

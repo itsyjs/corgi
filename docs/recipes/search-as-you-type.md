@@ -36,6 +36,24 @@ Every call to `runSearch` supersedes the last: the older request is aborted (its
 promise rejects with `AbortError`), and only the most recent one can resolve. No
 manual `AbortController` bookkeeping.
 
+## Cancel when the user moves on
+
+Clearing the box, pressing Escape or picking a result leaves no newer request to supersede the
+one in flight. Keep the plugin and call its `abort()`; the call rejects with an `AbortError`,
+which `runSearch` already ignores:
+
+```ts twoslash
+import { corgi } from '@itsy/corgi';
+import { abortPrevious } from '@itsy/corgi/abort-previous';
+// ---cut---
+const previous = abortPrevious();
+const search = corgi.create({ plugins: [previous] });
+
+function onClear() {
+  previous.abort(); // no newer search, but the stale one still stops
+}
+```
+
 ## Keep the client stable
 
 `abortPrevious` is stateful, remembering the current request in the pipeline built

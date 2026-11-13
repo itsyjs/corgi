@@ -22,7 +22,7 @@
 import { createCorgi as createCoreCorgi, mergeCorgiOptions } from './corgi.ts';
 import type { Corgi, CorgiAPI, CorgiOptions } from './corgi.ts';
 import { withRetry, type RetryOptions } from './retry.ts';
-import { abortPrevious } from './abort-previous.ts';
+import { abortPrevious, type AbortPrevious } from './abort-previous.ts';
 import { withTimeout } from './timeout.ts';
 import { swr, type SwrOptions } from './swr.ts';
 
@@ -109,7 +109,7 @@ export type {
   QueryValue,
   HttpMethod,
 } from './index.ts';
-export type { Corgi, CorgiAPI, CorgiOptions, RetryOptions, SwrOptions };
+export type { Corgi, CorgiAPI, CorgiOptions, RetryOptions, SwrOptions, AbortPrevious };
 
 // The modern timeout is aliased so both timeout impls are reachable from `/chonk`.
 export { withRetry, abortPrevious, withTimeout, swr };

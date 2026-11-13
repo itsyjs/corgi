@@ -160,6 +160,11 @@ await api.get('/report', { signal: AbortSignal.timeout(20_000) }); // 20s TOTAL 
 import { abortPrevious } from '@itsy/corgi/abort-previous';
 const search = corgi.create({ plugins: [abortPrevious()] });
 // each new call aborts the last; the superseded one rejects with AbortError (isAbortError -> ignore)
+
+// To cancel without a newer call (the user cleared the box), keep the plugin:
+const previous = abortPrevious();
+const typeahead = corgi.create({ plugins: [previous] });
+previous.abort(); // the call in flight rejects with AbortError; the next one goes through
 ```
 
 The previous call is cut even when only its body is still downloading, so read a `.raw()` Response

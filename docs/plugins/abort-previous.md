@@ -35,6 +35,30 @@ async function onType(q: string) {
 - The caller's own `signal` is merged in, so your own aborts still work, mid-body
   too.
 
+## Cancel without a newer call
+
+When the user moves on (clears the box, presses Escape, picks a result), there's no newer
+request to supersede the one in flight. Keep the plugin and call its `abort()`:
+
+```ts twoslash
+import { corgi } from '@itsy/corgi';
+import { abortPrevious } from '@itsy/corgi/abort-previous';
+
+const previous = abortPrevious();
+const search = corgi.create({ plugins: [previous] });
+
+const pending = search.get('/search', { query: { q: 'corg' } });
+previous.abort(); // pending rejects with an AbortError
+```
+
+- The call rejects as a supersede would: with an `AbortError` that `isAbortError` recognises, or
+  with the `reason` you pass, as with `AbortController.abort(reason)`.
+- It cuts a body still downloading and any retries the call still had queued. A call that has
+  finished is left alone, and with nothing in flight it does nothing.
+- The next call goes through as usual.
+- One plugin in one client is one stream. Put into several clients (an `extend`ed child is a
+  separate stream), `abort()` aborts the newest call among them.
+
 ## It's stateful, so keep it client-level
 
 `abortPrevious` stores the current request in a closure created when the client's
